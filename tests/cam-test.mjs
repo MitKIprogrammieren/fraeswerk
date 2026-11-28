@@ -62,9 +62,10 @@ try {
         bearbeitungen: ['schruppen', 'schlichten', 'ausschneiden'],
       }, (a, t) => { const z = `${t} ${Math.round(a * 100)}%`; if (z !== letzter) { letzter = z; console.log('Fortschritt ' + z); } });
       const b = lies(gcode);
-      return { zeilen: gcode.split('\n').length, schnitte: b.schnitte, min: b.grenzen.min, max: b.grenzen.max, kopf: gcode.split('\n').slice(0, 12).join('\n') };
+      let hs = 2166136261; for (const z of gcode.split('\n')) { if (z.startsWith(';')) continue; for (let i = 0; i < z.length; i++) { hs ^= z.charCodeAt(i); hs = Math.imul(hs, 16777619) >>> 0; } }
+      return { pruefsumme: hs.toString(16), zeilen: gcode.split('\n').length, schnitte: b.schnitte, min: b.grenzen.min, max: b.grenzen.max, kopf: gcode.split('\n').slice(0, 12).join('\n') };
     }, maschine)]);
-    console.log(`\n${maschine}: ${ergebnis.zeilen} Zeilen, ${ergebnis.schnitte} Schnittbewegungen`);
+    console.log(`\n${maschine}: ${ergebnis.zeilen} Zeilen, ${ergebnis.schnitte} Schnittbewegungen, Prüfsumme ${ergebnis.pruefsumme}`);
     console.log(`  Bereich X ${ergebnis.min[0].toFixed(2)}..${ergebnis.max[0].toFixed(2)}  Y ${ergebnis.min[1].toFixed(2)}..${ergebnis.max[1].toFixed(2)}  Z ${ergebnis.min[2].toFixed(2)}..${ergebnis.max[2].toFixed(2)}`);
     
     const [x0, y0, z0] = ergebnis.min, [x1, y1, z1] = ergebnis.max;

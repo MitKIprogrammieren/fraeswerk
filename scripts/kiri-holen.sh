@@ -40,9 +40,10 @@ cat > "$wurzel/public/lib/sab-ersatz.js" <<'JS'
 if (!self.SharedArrayBuffer) self.SharedArrayBuffer = ArrayBuffer;
 JS
 # Ohne Isolation keine Hilfs-Threads: die schreiben ihre Ergebnisse in geteilten Speicher.
-# concurrent = 0 -> Kiri rechnet alles im eigenen Worker.
+# concurrent = 1 -> ein Hilfs-Thread, der Ergebnisse als Nachricht zurückgibt; Teile, die
+# geteilten Speicher bräuchten, rechnet Kiri dann selbst im Worker (minions.running < 2).
 worker="$wurzel/public/lib/kiri/run/worker.js"
-sed -i 's/concurrent = Math.round(Math.max(4, /concurrent = self.crossOriginIsolated === false ? 0 : Math.round(Math.max(4, /' "$worker"
+sed -i 's/concurrent = Math.round(Math.max(4, /concurrent = self.crossOriginIsolated === false ? 1 : Math.round(Math.max(4, /' "$worker"
 grep -q "crossOriginIsolated === false ? 0" "$worker" || { echo "Anpassung von worker.js fehlgeschlagen"; exit 1; }
 for datei in kiri/run/worker.js kiri/run/minion.js; do
   ziel="$wurzel/public/lib/$datei"

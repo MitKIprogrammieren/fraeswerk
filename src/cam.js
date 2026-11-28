@@ -6,7 +6,8 @@ import { kiriWerkzeuge, QUALITAET, schnittwerte, werkzeug } from './werkzeuge.js
 let kiri = null;
 
 // Ohne HTTPS (z. B. http://192.168.1.30:8071) ist die Seite nicht "cross-origin isolated".
-// Dann gibt es keinen SharedArrayBuffer – Fräswerk rechnet in einem einzigen Hintergrund-Thread.
+// Dann gibt es keinen SharedArrayBuffer – der CAM-Kern rechnet dann mit nur einem Hilfs-Thread,
+// der seine Ergebnisse als Nachricht zurückgibt (siehe scripts/kiri-holen.sh).
 const isoliert = !!self.crossOriginIsolated && !!self.SharedArrayBuffer;
 if (!self.SharedArrayBuffer) self.SharedArrayBuffer = ArrayBuffer;
 
@@ -92,7 +93,6 @@ export async function berechne(ecken, rohteil, e, fortschritt = () => {}) {
   };
 
   const eng = new Engine().setListener(melde).setMode('CAM');
-  if (!isoliert) eng.setController({ threaded: false });
   eng.widget.loadVertices(ecken).center();
   eng.setTopOffset(0);
   eng.setDevice(kiriGeraet(e.maschine));
