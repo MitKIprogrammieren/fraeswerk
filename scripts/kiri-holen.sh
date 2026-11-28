@@ -33,4 +33,15 @@ cp -rL src/wasm/. "$wurzel/public/lib/kiri/wasm/"
 cp license.md "$wurzel/public/lib/KIRI-LIZENZ.md"
 rm -rf "$wurzel/public/lib/dock" "$wurzel/public/lib/cli"
 
+# Fräswerk-Ersatz für SharedArrayBuffer: Über http im Heimnetz ist die Seite nicht
+# "cross-origin isolated", dann fehlt SharedArrayBuffer. Fräswerk rechnet dann ohne
+# Hilfs-Threads, und normale ArrayBuffer reichen aus.
+cat > "$wurzel/public/lib/sab-ersatz.js" <<'JS'
+if (!self.SharedArrayBuffer) self.SharedArrayBuffer = ArrayBuffer;
+JS
+for datei in kiri/run/worker.js kiri/run/minion.js; do
+  ziel="$wurzel/public/lib/$datei"
+  { echo "import '../../sab-ersatz.js';"; cat "$ziel"; } > "$ziel.neu" && mv "$ziel.neu" "$ziel"
+done
+
 echo "Kiri:Moto liegt jetzt in public/lib ($(du -sh "$wurzel/public/lib" | cut -f1))"

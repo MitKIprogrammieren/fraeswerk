@@ -30,6 +30,8 @@ jobs:
           set +e
           node tests/cam-test.mjs > cam-test.log 2>&1
           code=$?
+          OHNE_ISOLATION=1 node tests/cam-test.mjs >> cam-test.log 2>&1
+          code=$(( code + $? ))
           cat cam-test.log
           # Ausgabe zusätzlich als Hinweis am Lauf anzeigen
           text=$(tail -c 20000 cam-test.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')

@@ -8,7 +8,8 @@ const isoliert = {
 
 export default defineConfig({
   clearScreen: false,
-  server: { port: 1420, strictPort: true, headers: isoliert },
+  // OHNE_ISOLATION=1 simuliert den Aufruf über http im Heimnetz (für den Test)
+  server: { port: 1420, strictPort: true, headers: process.env.OHNE_ISOLATION ? {} : isoliert },
   preview: { headers: isoliert },
   build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
   esbuild: { target: 'es2022' },

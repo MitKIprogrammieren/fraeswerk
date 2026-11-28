@@ -3,7 +3,8 @@
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 
-const server = spawn('npx', ['vite', '--port', '1421', '--strictPort'], { stdio: 'ignore', shell: process.platform === 'win32' });
+const server = spawn('npx', ['vite', '--port', '1421', '--strictPort'], { stdio: 'ignore', shell: process.platform === 'win32', env: process.env });
+console.log(process.env.OHNE_ISOLATION ? 'Modus: ohne Isolation (wie http im Heimnetz)' : 'Modus: mit Isolation');
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 let fehler = 0;
 
@@ -15,10 +16,11 @@ try {
   const browser = await chromium.launch();
   const seite = await browser.newPage();
   seite.on('pageerror', (e) => console.log('Seitenfehler:', e.message));
-  seite.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('Konsole:', m.text()));
+  seite.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GL Driver|Multiple instances/.test(m.text()) && console.log('Konsole:', m.text()));
   seite.on('requestfailed', (r) => console.log('Anfrage fehlgeschlagen:', r.url()));
   seite.on('response', (r) => r.status() >= 400 && console.log('HTTP', r.status(), r.url()));
   await seite.goto('http://localhost:1421/');
+  console.log('crossOriginIsolated:', await seite.evaluate(() => self.crossOriginIsolated));
 
   for (const maschine of ['carvera', 'air', 'z1']) {
     const ergebnis = await seite.evaluate(async (maschine) => {
@@ -56,7 +58,7 @@ try {
     }, maschine);
     console.log(`\n${maschine}: ${ergebnis.zeilen} Zeilen, ${ergebnis.schnitte} Schnittbewegungen`);
     console.log(`  Bereich X ${ergebnis.min[0].toFixed(2)}..${ergebnis.max[0].toFixed(2)}  Y ${ergebnis.min[1].toFixed(2)}..${ergebnis.max[1].toFixed(2)}  Z ${ergebnis.min[2].toFixed(2)}..${ergebnis.max[2].toFixed(2)}`);
-    console.log(ergebnis.kopf.split('\n').map((z) => '  | ' + z).join('\n'));
+    
     const [x0, y0, z0] = ergebnis.min, [x1, y1, z1] = ergebnis.max;
     const ok = ergebnis.schnitte > 100
       && x0 > -5 && y0 > -5 && x1 < 51 && y1 < 51   // im Rohteil (+ Fräserradius), Nullpunkt vorne links
