@@ -48,10 +48,12 @@ impl Leitung for Wlan {
     }
 }
 
+#[cfg(feature = "usb")]
 pub struct Usb {
     port: Box<dyn serialport::SerialPort>,
 }
 
+#[cfg(feature = "usb")]
 impl Usb {
     pub fn verbinde(name: &str) -> io::Result<Self> {
         let port = serialport::new(name, 115_200)
@@ -68,6 +70,7 @@ impl Usb {
     }
 }
 
+#[cfg(feature = "usb")]
 impl Leitung for Usb {
     fn schreibe(&mut self, daten: &[u8]) -> io::Result<()> {
         self.port.write_all(daten)?;

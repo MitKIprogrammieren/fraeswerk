@@ -14,6 +14,29 @@ Fräswerk ersetzt für alltägliche Aufträge Makera Studio und läuft mit
 Unter **Releases → „Fräswerk – neueste Version“** liegt `Fraeswerk-Setup.exe`. Herunterladen, ausführen, fertig.
 Windows SmartScreen meldet sich beim ersten Start, weil die App nicht signiert ist: „Weitere Informationen → Trotzdem ausführen“.
 
+## Web-Version (Werk auf dem NUC)
+
+Fräswerk läuft auch im Browser – von jedem Gerät im Heimnetz. Ein kleiner Rust-Server (`server/`) liefert die
+Oberfläche aus und übernimmt die Verbindung zur Maschine, weil ein Browser selbst keine Maschinen suchen und
+keine TCP-Verbindungen aufbauen darf. Stack auf dem NUC:
+
+```yaml
+name: fraeswerk
+services:
+  fraeswerk:
+    build:
+      context: https://github.com/MitKIprogrammieren/fraeswerk.git#main
+    image: fraeswerk:lokal
+    network_mode: host        # nötig für die Maschinensuche (UDP-Rundruf Port 3333)
+    environment:
+      - PORT=8071
+      - TZ=Europe/Berlin
+    init: true
+    restart: unless-stopped
+```
+
+Danach unter `http://<NUC>:8071` öffnen. Die Web-Version verbindet nur über WLAN, USB gibt es in der Windows-App.
+
 ## So geht's
 
 1. **Modell** – STL, 3MF oder OBJ hineinziehen, Maschine wählen, bei Bedarf kippen/drehen und das Rohteil eintragen.
@@ -32,7 +55,9 @@ Werkzeugwechsel an.
 ## Aufbau
 
 - `src/` – Oberfläche (Vite, three.js): `cam.js` steuert den CAM-Kern, `ansicht.js` die 3D-Ansicht, `gcode.js` Vorschau und Zeitschätzung
-- `src-tauri/` – Windows-App (Tauri 2, Rust). `src/maschine/` spricht mit der Maschine:
+- `src-tauri/` – Windows-App (Tauri 2, Rust)
+- `server/` – Web-Version: liefert die Oberfläche aus, REST unter `/api`, Ereignisse per WebSocket
+- `crates/maschine/` – gemeinsamer Maschinenteil für App und Server:
   - Suche per UDP-Rundruf auf Port 3333, Verbindung per TCP 2222 oder USB-seriell (115200 Baud)
   - erkennt selbst, ob die Maschine das klassische Smoothieware-Textprotokoll oder das neue Makera-Rahmenprotokoll spricht
   - Upload per XMODEM (Block 0 = MD5) bzw. gerahmter Dateiübertragung, Start mit `play`

@@ -4,7 +4,7 @@ import { MASCHINEN } from './maschinen.js';
 import { MATERIALIEN, QUALITAET, WERKZEUGE, schnittwerte, werkzeug } from './werkzeuge.js';
 import { berechne } from './cam.js';
 import { lies as liesGcode, dauerText, uhr } from './gcode.js';
-import { inApp, speicherDialog, steuerung } from './steuerung.js';
+import { inApp, kannSteuern, kannUsb, modus, speicherDialog, steuerung } from './steuerung.js';
 
 const $ = (id) => document.getElementById(id);
 const alle = (sel) => [...document.querySelectorAll(sel)];
@@ -516,4 +516,6 @@ fuelleAuswahl();
 zeigeSchnittwerte();
 aktualisiereSzene();
 ansicht.blick('schraeg', { x: 120, y: 90, z: 20 });
-if (!inApp) protokoll('Hinweis: Im Browser geht nur Schritt 1 und 2. Die Maschine steuert die Windows-App.');
+if (!kannSteuern) protokoll('Hinweis: Ohne Fräswerk-Server gehen nur Schritt 1 und 2. Die Maschine steuert die Windows-App oder die Web-Version auf dem NUC.');
+if (!kannUsb) $('verbindungsart').classList.add('versteckt');
+if (modus === 'server') document.title = 'Fräswerk · Web';

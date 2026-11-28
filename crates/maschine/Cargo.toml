@@ -1,0 +1,15 @@
+[package]
+name = "fraeswerk-maschine"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Verbindung zu Makera-Maschinen (Carvera, Carvera Air, Z1)"
+
+[features]
+default = ["usb"]
+usb = ["dep:serialport"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+md5 = "0.7"
+serialport = { version = "4", default-features = false, optional = true }

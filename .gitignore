@@ -6,3 +6,4 @@ src-tauri/gen/
 public/lib/
 public/wasm/
 .kiri/
+target/

@@ -1,4 +1,4 @@
-pub mod maschine;
+use fraeswerk_maschine as maschine;
 
 use std::sync::Mutex;
 use std::time::Duration;

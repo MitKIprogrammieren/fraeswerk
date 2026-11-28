@@ -1,0 +1,8 @@
+node_modules
+target
+src-tauri/target
+dist
+public/lib
+public/wasm
+.kiri
+.git
