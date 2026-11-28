@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fräswerk</title>
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <header class="kopf">
+    <div class="marke"><img src="/logo.png" alt="" />Fräswerk</div>
+    <nav class="schritte" id="schritte">
+      <button data-schritt="1" class="aktiv"><span>1</span>Modell</button>
+      <button data-schritt="2"><span>2</span>Einrichten</button>
+      <button data-schritt="3"><span>3</span>Fräsen</button>
+    </nav>
+    <div class="verbindung" id="verbindungsanzeige"><i></i><b>Nicht verbunden</b></div>
+  </header>
+
+  <main class="flaeche">
+    <aside class="seite">
+      <!-- Schritt 1: Modell -->
+      <section class="tafel" data-tafel="1">
+        <h2>Modell laden</h2>
+        <label class="ablage" id="ablage">
+          <input type="file" id="datei" accept=".stl,.3mf,.obj" hidden />
+          <strong>Datei hierher ziehen</strong>
+          <span>oder klicken – STL, 3MF oder OBJ</span>
+        </label>
+        <div id="modellinfo" class="info versteckt"></div>
+
+        <h3>Maschine</h3>
+        <div class="wahl" id="maschinenwahl"></div>
+
+        <div id="modellwerkzeuge" class="versteckt">
+          <h3>Ausrichten</h3>
+          <div class="knopfreihe">
+            <button data-drehen="x">Kippen ↻ X</button>
+            <button data-drehen="y">Kippen ↻ Y</button>
+            <button data-drehen="z">Drehen ↻ Z</button>
+          </div>
+          <label class="feld">Größe
+            <span class="mit-einheit"><input type="number" id="skalierung" value="100" min="1" max="1000" step="1" />%</span>
+          </label>
+
+          <h3>Rohteil</h3>
+          <div class="drei">
+            <label class="feld">Breite X<span class="mit-einheit"><input type="number" id="rohX" step="0.5" />mm</span></label>
+            <label class="feld">Tiefe Y<span class="mit-einheit"><input type="number" id="rohY" step="0.5" />mm</span></label>
+            <label class="feld">Höhe Z<span class="mit-einheit"><input type="number" id="rohZ" step="0.5" />mm</span></label>
+          </div>
+          <button class="leise" id="rohteilPassend">An Modell anpassen</button>
+          <p class="hinweis" id="rohteilHinweis"></p>
+        </div>
+        <div class="unten"><button class="haupt" id="weiter1" disabled>Weiter</button></div>
+      </section>
+
+      <!-- Schritt 2: Einrichten -->
+      <section class="tafel versteckt" data-tafel="2">
+        <h2>Fräsen einrichten</h2>
+        <label class="feld">Material<select id="material"></select></label>
+
+        <h3>Was soll gefräst werden?</h3>
+        <div class="optionen" id="bearbeitungen">
+          <label><input type="checkbox" value="planen" /> <b>Oberfläche planen</b><span>Rohteil oben glatt fräsen</span></label>
+          <label><input type="checkbox" value="schruppen" checked /> <b>Schruppen</b><span>Grob Material wegnehmen</span></label>
+          <label><input type="checkbox" value="schlichten" checked /> <b>Schlichten</b><span>Feine 3D-Oberfläche</span></label>
+          <label><input type="checkbox" value="ausschneiden" /> <b>Ausschneiden</b><span>Kontur außen ganz durchfräsen</span></label>
+        </div>
+
+        <label class="feld">Fräser zum Schruppen und Ausschneiden<select id="werkzeugGrob"></select></label>
+        <label class="feld">Fräser zum Schlichten<select id="werkzeugFein"></select></label>
+
+        <label class="feld">Qualität
+          <input type="range" id="qualitaet" min="0" max="2" step="1" value="1" />
+          <span class="skala"><span>Schnell</span><span>Normal</span><span>Fein</span></span>
+        </label>
+        <p class="hinweis" id="schnittwerte"></p>
+
+        <div class="unten">
+          <button class="haupt" id="berechnen">Fräsbahnen berechnen</button>
+          <div class="balken versteckt" id="rechenbalken"><i></i><span></span></div>
+          <div id="ergebnis" class="info versteckt"></div>
+          <div class="knopfreihe">
+            <button id="simulieren" disabled>Simulieren</button>
+            <button id="speichern" disabled>G-Code speichern</button>
+            <button class="haupt" id="weiter2" disabled>Weiter</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Schritt 3: Fräsen -->
+      <section class="tafel versteckt" data-tafel="3">
+        <h2>Fräsen</h2>
+        <div class="karte">
+          <h3>Verbindung</h3>
+          <div class="reiter" id="verbindungsart">
+            <button data-art="wlan" class="aktiv">WLAN</button>
+            <button data-art="usb">USB</button>
+          </div>
+          <div id="wlanFelder">
+            <div class="knopfreihe"><button id="suchen">Im WLAN suchen</button></div>
+            <div id="funde" class="liste"></div>
+            <label class="feld">oder IP-Adresse<input id="ip" placeholder="192.168.1.40" /></label>
+          </div>
+          <div id="usbFelder" class="versteckt">
+            <label class="feld">Anschluss<select id="usbPort"></select></label>
+            <button class="leise" id="usbNeu">Liste aktualisieren</button>
+          </div>
+          <div class="knopfreihe">
+            <button class="haupt" id="verbinden">Verbinden</button>
+            <button id="trennen" class="versteckt">Trennen</button>
+          </div>
+        </div>
+
+        <div class="karte" id="maschinenkarte">
+          <h3>Maschine <span class="zustand" id="zustand">–</span></h3>
+          <div class="pos"><span>X <b id="posX">–</b></span><span>Y <b id="posY">–</b></span><span>Z <b id="posZ">–</b></span></div>
+          <div class="knopfreihe">
+            <button data-cmd="$H">Referenzfahrt</button>
+            <button data-cmd="$X">Entsperren</button>
+          </div>
+          <h3>Nullpunkt setzen</h3>
+          <p class="hinweis">Fräser über die <b>vordere linke Ecke</b> des Rohteils fahren und bis auf die <b>Oberkante</b> absenken.</p>
+          <div class="joggen">
+            <div class="kreuz">
+              <button data-jog="Y+" class="o">Y+</button>
+              <button data-jog="X-" class="l">X−</button>
+              <button data-jog="X+" class="r">X+</button>
+              <button data-jog="Y-" class="u">Y−</button>
+            </div>
+            <div class="zachse">
+              <button data-jog="Z+">Z+</button>
+              <button data-jog="Z-">Z−</button>
+            </div>
+            <div class="schrittweite" id="schrittweite">
+              <button data-weite="0.1">0,1</button>
+              <button data-weite="1" class="aktiv">1</button>
+              <button data-weite="10">10</button>
+              <small>mm</small>
+            </div>
+          </div>
+          <div class="knopfreihe">
+            <button id="nullXY">X/Y hier = 0</button>
+            <button id="nullZ">Z hier = 0</button>
+          </div>
+        </div>
+
+        <div class="karte">
+          <h3>Auftrag</h3>
+          <label class="feld">Name auf der Maschine<input id="auftragsname" /></label>
+          <div class="balken versteckt" id="auftragsbalken"><i></i><span></span></div>
+          <div class="knopfreihe">
+            <button class="haupt" id="starten" disabled>Hochladen und starten</button>
+          </div>
+          <div class="knopfreihe">
+            <button id="pause" disabled>Pause</button>
+            <button id="fortsetzen" disabled>Fortsetzen</button>
+            <button id="abbrechen" class="gefahr" disabled>Abbrechen</button>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <section class="ansicht">
+      <div id="leinwand"></div>
+      <div class="ansichtknoepfe">
+        <button data-blick="oben">Oben</button>
+        <button data-blick="vorne">Vorne</button>
+        <button data-blick="schraeg">3D</button>
+      </div>
+      <div class="simleiste versteckt" id="simleiste">
+        <button id="simStart">▶</button>
+        <input type="range" id="simPos" min="0" max="1000" value="0" />
+        <span id="simZeit">0:00</span>
+      </div>
+      <div class="leer" id="leerhinweis">Lade ein Modell, um zu beginnen</div>
+      <div class="protokoll versteckt" id="protokoll"></div>
+    </section>
+  </main>
+  <div class="meldung versteckt" id="meldung"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

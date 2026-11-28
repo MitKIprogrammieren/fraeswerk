@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Holt den CAM-Kern Kiri:Moto (grid-apps, MIT-Lizenz) in einer festen Version,
+# baut die nötigen Bibliotheken und legt sie nach public/lib und public/wasm.
+# Läuft im GitHub-Workflow unter Linux; lokal genauso nutzbar.
+set -euo pipefail
+
+KIRI_REPO="https://github.com/GridSpace/grid-apps.git"
+KIRI_STAND="d138275bbe9d4e4030d8cb8b2dcf66607da9295a"   # grid-apps 4.7.0
+
+wurzel="$(cd "$(dirname "$0")/.." && pwd)"
+arbeit="$wurzel/.kiri"
+
+if [ ! -d "$arbeit/.git" ]; then
+  git init -q "$arbeit"
+  git -C "$arbeit" remote add origin "$KIRI_REPO"
+fi
+git -C "$arbeit" fetch -q --depth 1 origin "$KIRI_STAND"
+git -C "$arbeit" checkout -q --force FETCH_HEAD
+
+cd "$arbeit"
+ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm install --no-audit --no-fund --ignore-scripts
+npm run webpack-ext
+
+rm -rf "$wurzel/public/lib" "$wurzel/public/wasm"
+mkdir -p "$wurzel/public/lib" "$wurzel/public/wasm"
+# Symlinks auflösen (einige Dateien zeigen in node_modules)
+cp -rL src/. "$wurzel/public/lib/"
+cp -rL src/wasm/. "$wurzel/public/wasm/"
+mkdir -p "$wurzel/public/lib/kiri/wasm"
+cp -rL src/wasm/. "$wurzel/public/lib/kiri/wasm/"
+cp license.md "$wurzel/public/lib/KIRI-LIZENZ.md"
+rm -rf "$wurzel/public/lib/dock" "$wurzel/public/lib/cli" "$wurzel/public/lib/pack"
+
+echo "Kiri:Moto liegt jetzt in public/lib ($(du -sh "$wurzel/public/lib" | cut -f1))"

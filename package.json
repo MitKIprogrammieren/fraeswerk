@@ -1,0 +1,33 @@
+{
+  "name": "fraeswerk",
+  "version": "0.1.0",
+  "description": "Fräswerk – CAM und Steuerung für Makera Carvera, Carvera Air und Z1",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "vorschau": "vite preview",
+    "tauri": "tauri",
+    "kiri": "bash scripts/kiri-holen.sh"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MitKIprogrammieren/fraeswerk.git"
+  },
+  "author": "MitKIprogrammieren",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/MitKIprogrammieren/fraeswerk/issues"
+  },
+  "homepage": "https://github.com/MitKIprogrammieren/fraeswerk#readme",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.6",
+    "vite": "^6.4.6"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "three": "^0.187.0"
+  },
+  "private": true,
+  "type": "module"
+}

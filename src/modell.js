@@ -1,0 +1,62 @@
+// Lädt STL, 3MF und OBJ und liefert ein Dreiecksnetz (Z zeigt nach oben).
+import * as THREE from 'three';
+import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js';
+import { ThreeMFLoader } from 'three/examples/jsm/loaders/3MFLoader.js';
+import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
+
+/** Liest eine Datei und gibt die Eckpunkte aller Dreiecke als Float32Array zurück. */
+export async function ladeDatei(datei) {
+  const endung = datei.name.split('.').pop().toLowerCase();
+  const puffer = await datei.arrayBuffer();
+  let objekt;
+  if (endung === 'stl') {
+    objekt = new THREE.Mesh(new STLLoader().parse(puffer));
+  } else if (endung === '3mf') {
+    objekt = new ThreeMFLoader().parse(puffer);
+  } else if (endung === 'obj') {
+    objekt = new OBJLoader().parse(new TextDecoder().decode(puffer));
+  } else {
+    throw new Error('Dieses Dateiformat kenne ich nicht. Bitte STL, 3MF oder OBJ nehmen.');
+  }
+  objekt.updateMatrixWorld(true);
+
+  const teile = [];
+  objekt.traverse((k) => {
+    if (!k.isMesh || !k.geometry?.attributes?.position) return;
+    let g = k.geometry.index ? k.geometry.toNonIndexed() : k.geometry.clone();
+    g.applyMatrix4(k.matrixWorld);
+    teile.push(g.attributes.position.array);
+  });
+  const anzahl = teile.reduce((s, t) => s + t.length, 0);
+  if (anzahl < 9) throw new Error('In der Datei wurde kein 3D-Körper gefunden.');
+  const ecken = new Float32Array(anzahl);
+  let o = 0;
+  for (const t of teile) { ecken.set(t, o); o += t.length; }
+  return ecken;
+}
+
+/** Dreht/skaliert die Eckpunkte und legt das Modell mit Mitte auf X/Y = 0 und Unterseite auf Z = 0. */
+export function bereite(ecken, drehung, skalierung) {
+  const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(drehung.x, drehung.y, drehung.z, 'XYZ'));
+  m.premultiply(new THREE.Matrix4().makeScale(skalierung, skalierung, skalierung));
+  const aus = new Float32Array(ecken.length);
+  const v = new THREE.Vector3();
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < ecken.length; i += 3) {
+    v.set(ecken[i], ecken[i + 1], ecken[i + 2]).applyMatrix4(m);
+    aus[i] = v.x; aus[i + 1] = v.y; aus[i + 2] = v.z;
+    for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], aus[i + k]);
+      max[k] = Math.max(max[k], aus[i + k]);
+    }
+  }
+  const mitte = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, min[2]];
+  for (let i = 0; i < aus.length; i += 3) {
+    aus[i] -= mitte[0]; aus[i + 1] -= mitte[1]; aus[i + 2] -= mitte[2];
+  }
+  return {
+    ecken: aus,
+    groesse: { x: max[0] - min[0], y: max[1] - min[1], z: max[2] - min[2] },
+    dreiecke: aus.length / 9,
+  };
+}

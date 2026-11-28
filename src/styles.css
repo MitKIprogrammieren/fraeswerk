@@ -1,0 +1,165 @@
+:root {
+  --grund: #f4f5f7;
+  --flaeche: #ffffff;
+  --rand: #e1e4e8;
+  --rand-stark: #c8cdd3;
+  --text: #1c2430;
+  --leise: #5f6b7a;
+  --blass: #8a95a3;
+  --akzent: #2f7bd8;
+  --akzent-hell: #e8f1fc;
+  --akzent-dunkel: #1d5fae;
+  --gut: #2f8a4c;
+  --gut-hell: #e6f4ea;
+  --warn: #b26a00;
+  --warn-hell: #fdf1de;
+  --gefahr: #c23b3b;
+  --gefahr-hell: #fcebeb;
+  --radius: 8px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--grund);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+h2 { font-size: 18px; font-weight: 600; margin: 0 0 14px; }
+h3 { font-size: 13px; font-weight: 600; margin: 18px 0 8px; color: var(--leise); display: flex; align-items: center; gap: 8px; }
+.versteckt { display: none !important; }
+
+button {
+  font: inherit; color: var(--text); background: var(--flaeche);
+  border: 1px solid var(--rand-stark); border-radius: var(--radius);
+  padding: 7px 12px; cursor: pointer; transition: background .12s, border-color .12s;
+}
+button:hover:not(:disabled) { background: #f0f2f5; }
+button:active:not(:disabled) { transform: translateY(1px); }
+button:disabled { color: var(--blass); cursor: default; background: #f7f8f9; }
+button.haupt { background: var(--akzent); color: #fff; border-color: var(--akzent); font-weight: 600; }
+button.haupt:hover:not(:disabled) { background: var(--akzent-dunkel); }
+button.haupt:disabled { background: #b9cde6; border-color: #b9cde6; color: #fff; }
+button.leise { border-color: transparent; color: var(--akzent); padding-left: 0; background: none; }
+button.gefahr:not(:disabled) { color: var(--gefahr); border-color: #e7b3b3; }
+input, select {
+  font: inherit; color: var(--text); background: var(--flaeche);
+  border: 1px solid var(--rand-stark); border-radius: var(--radius);
+  padding: 7px 9px; width: 100%;
+}
+input:focus, select:focus { outline: 2px solid var(--akzent-hell); border-color: var(--akzent); }
+input[type=range] { padding: 0; border: none; accent-color: var(--akzent); }
+input[type=checkbox] { width: auto; accent-color: var(--akzent); }
+
+.kopf {
+  display: flex; align-items: center; gap: 24px; padding: 10px 18px;
+  background: var(--flaeche); border-bottom: 1px solid var(--rand);
+}
+.marke { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
+.marke img { width: 26px; height: 26px; }
+.schritte { display: flex; gap: 4px; margin: 0 auto; }
+.schritte button { border: none; background: none; display: flex; align-items: center; gap: 8px; padding: 8px 14px; color: var(--leise); border-radius: 20px; }
+.schritte button span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--grund); font-size: 12px; font-weight: 600; }
+.schritte button.aktiv { color: var(--akzent-dunkel); background: var(--akzent-hell); font-weight: 600; }
+.schritte button.aktiv span { background: var(--akzent); color: #fff; }
+.schritte button.erledigt span { background: var(--gut); color: #fff; }
+.verbindung { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--leise); }
+.verbindung i { width: 9px; height: 9px; border-radius: 50%; background: var(--blass); }
+.verbindung.an i { background: var(--gut); }
+.verbindung.an b { color: var(--gut); }
+
+.flaeche { flex: 1; display: flex; min-height: 0; }
+.seite { width: 380px; background: var(--flaeche); border-right: 1px solid var(--rand); overflow-y: auto; }
+.tafel { padding: 18px; display: flex; flex-direction: column; min-height: 100%; }
+.unten { margin-top: auto; padding-top: 18px; display: flex; flex-direction: column; gap: 10px; }
+.unten > .haupt { width: 100%; padding: 10px; }
+
+.ablage {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 26px 12px;
+  border: 1.5px dashed var(--rand-stark); border-radius: 12px; cursor: pointer; text-align: center; color: var(--leise);
+}
+.ablage strong { color: var(--text); }
+.ablage.ueber, .ablage:hover { border-color: var(--akzent); background: var(--akzent-hell); }
+.info { margin-top: 10px; padding: 10px 12px; background: var(--grund); border-radius: var(--radius); font-size: 13px; line-height: 1.6; }
+.info.gut { background: var(--gut-hell); color: var(--gut); }
+.info.warn { background: var(--warn-hell); color: var(--warn); }
+.info.fehler { background: var(--gefahr-hell); color: var(--gefahr); }
+.hinweis { font-size: 12.5px; color: var(--leise); margin: 6px 0 0; line-height: 1.5; }
+.hinweis.warn { color: var(--warn); }
+
+.wahl { display: grid; gap: 6px; }
+.wahl button { text-align: left; display: flex; justify-content: space-between; align-items: center; }
+.wahl button small { color: var(--leise); }
+.wahl button.aktiv { border: 2px solid var(--akzent); background: var(--akzent-hell); padding: 6px 11px; }
+
+.knopfreihe { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.knopfreihe button { flex: 1; }
+.feld { display: flex; flex-direction: column; gap: 5px; margin-top: 10px; font-size: 12.5px; color: var(--leise); }
+.mit-einheit { display: flex; align-items: center; gap: 6px; color: var(--leise); }
+.drei { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.drei .feld { margin-top: 0; }
+.skala { display: flex; justify-content: space-between; font-size: 12px; }
+
+.optionen { display: grid; gap: 6px; }
+.optionen label {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center;
+  border: 1px solid var(--rand); border-radius: var(--radius); padding: 8px 10px; cursor: pointer;
+}
+.optionen label:has(input:checked) { border-color: var(--akzent); background: var(--akzent-hell); }
+.optionen input { grid-row: span 2; }
+.optionen span { font-size: 12px; color: var(--leise); }
+
+.balken { position: relative; height: 22px; background: var(--grund); border-radius: 11px; overflow: hidden; }
+.balken i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--akzent); transition: width .2s; }
+.balken span { position: relative; display: block; text-align: center; font-size: 12px; line-height: 22px; font-weight: 600; mix-blend-mode: difference; color: #fff; }
+
+.karte { border: 1px solid var(--rand); border-radius: 12px; padding: 4px 14px 14px; margin-bottom: 12px; }
+.karte h3 { margin-top: 12px; }
+.reiter { display: flex; background: var(--grund); border-radius: var(--radius); padding: 3px; }
+.reiter button { flex: 1; border: none; background: none; padding: 5px; }
+.reiter button.aktiv { background: var(--flaeche); box-shadow: 0 0 0 1px var(--rand); font-weight: 600; }
+.liste { display: grid; gap: 4px; margin-top: 8px; }
+.liste button { text-align: left; display: flex; justify-content: space-between; }
+.liste button.aktiv { border-color: var(--akzent); background: var(--akzent-hell); }
+.liste small { color: var(--leise); }
+.zustand { font-size: 11.5px; padding: 2px 8px; border-radius: 10px; background: var(--grund); color: var(--leise); font-weight: 600; }
+.zustand.Idle { background: var(--gut-hell); color: var(--gut); }
+.zustand.Run, .zustand.Home { background: var(--akzent-hell); color: var(--akzent-dunkel); }
+.zustand.Pause, .zustand.Hold { background: var(--warn-hell); color: var(--warn); }
+.zustand.Alarm { background: var(--gefahr-hell); color: var(--gefahr); }
+.pos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 12px; color: var(--leise); }
+.pos span { background: var(--grund); border-radius: var(--radius); padding: 6px 8px; }
+.pos b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.joggen { display: flex; gap: 12px; align-items: center; }
+.kreuz { display: grid; grid-template-columns: repeat(3, 44px); grid-template-rows: repeat(3, 38px); gap: 4px; }
+.kreuz button { padding: 0; }
+.kreuz .o { grid-area: 1 / 2; } .kreuz .l { grid-area: 2 / 1; } .kreuz .r { grid-area: 2 / 3; } .kreuz .u { grid-area: 3 / 2; }
+.zachse { display: grid; gap: 4px; }
+.zachse button { width: 44px; height: 57px; padding: 0; }
+.schrittweite { display: grid; gap: 4px; justify-items: stretch; }
+.schrittweite button { padding: 4px 8px; font-size: 12px; }
+.schrittweite button.aktiv { border-color: var(--akzent); background: var(--akzent-hell); font-weight: 600; }
+.schrittweite small { text-align: center; color: var(--leise); }
+
+.ansicht { flex: 1; position: relative; min-width: 0; }
+#leinwand { position: absolute; inset: 0; }
+#leinwand canvas { display: block; }
+.ansichtknoepfe { position: absolute; top: 12px; right: 12px; display: flex; gap: 4px; }
+.ansichtknoepfe button { background: rgba(255,255,255,.92); padding: 5px 10px; font-size: 12.5px; }
+.leer { position: absolute; inset: 0; display: grid; place-items: center; color: var(--blass); pointer-events: none; font-size: 15px; }
+.simleiste {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(560px, 80%);
+  display: flex; gap: 10px; align-items: center; background: rgba(255,255,255,.95);
+  border: 1px solid var(--rand); border-radius: 22px; padding: 6px 14px 6px 6px;
+}
+.simleiste button { border-radius: 50%; width: 32px; height: 32px; padding: 0; }
+.simleiste span { font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--leise); min-width: 70px; text-align: right; }
+.protokoll {
+  position: absolute; left: 12px; bottom: 12px; width: 360px; max-height: 150px; overflow-y: auto;
+  background: rgba(28,36,48,.85); color: #d6dde6; font: 11.5px/1.5 Consolas, monospace; padding: 8px 10px; border-radius: var(--radius);
+}
+.meldung {
+  position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 10;
+  background: var(--text); color: #fff; padding: 10px 16px; border-radius: var(--radius); max-width: 560px; font-size: 13px;
+}
+.meldung.fehler { background: var(--gefahr); }

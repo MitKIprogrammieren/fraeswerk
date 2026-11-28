@@ -1,0 +1,70 @@
+// Prüft im echten Browser, ob der CAM-Kern für alle drei Maschinen G-Code erzeugt.
+// Aufruf (nach scripts/kiri-holen.sh): node tests/cam-test.mjs
+import { spawn } from 'node:child_process';
+import { chromium } from 'playwright';
+
+const server = spawn('npx', ['vite', '--port', '1421', '--strictPort'], { stdio: 'ignore', shell: process.platform === 'win32' });
+const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+let fehler = 0;
+
+try {
+  for (let i = 0; i < 60; i++) {
+    try { if ((await fetch('http://localhost:1421/')).ok) break; } catch {}
+    await warte(500);
+  }
+  const browser = await chromium.launch();
+  const seite = await browser.newPage();
+  seite.on('pageerror', (e) => console.log('Seitenfehler:', e.message));
+  await seite.goto('http://localhost:1421/');
+
+  for (const maschine of ['carvera', 'air', 'z1']) {
+    const ergebnis = await seite.evaluate(async (maschine) => {
+      const { berechne } = await import('/src/cam.js');
+      const { lies } = await import('/src/gcode.js');
+      // Halbkugel-artige Kuppel 40 x 40 x 10 mm als Testmodell
+      const ecken = [];
+      const n = 24, r = 20, h = 10;
+      const p = (i, j) => {
+        const x = -r + (2 * r * i) / n, y = -r + (2 * r * j) / n;
+        const z = Math.max(0.5, h * (1 - (x * x + y * y) / (r * r)));
+        return [x, y, z];
+      };
+      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        const a = p(i, j), b = p(i + 1, j), c = p(i + 1, j + 1), d = p(i, j + 1);
+        ecken.push(...a, ...b, ...c, ...a, ...c, ...d);
+        // Boden
+        const u = [a[0], a[1], 0], v = [b[0], b[1], 0], w = [c[0], c[1], 0], q = [d[0], d[1], 0];
+        ecken.push(...u, ...w, ...v, ...u, ...q, ...w);
+      }
+      // Seitenwände
+      for (let k = 0; k < n; k++) {
+        const ränder = [[p(k, 0), p(k + 1, 0)], [p(n, k), p(n, k + 1)], [p(k + 1, n), p(k, n)], [p(0, k + 1), p(0, k)]];
+        for (const [o1, o2] of ränder) {
+          const u1 = [o1[0], o1[1], 0], u2 = [o2[0], o2[1], 0];
+          ecken.push(...o1, ...u1, ...u2, ...o1, ...u2, ...o2);
+        }
+      }
+      const gcode = await berechne(new Float32Array(ecken), { x: 46, y: 46, z: 11 }, {
+        maschine, material: 'hartholz', werkzeugGrob: 1, werkzeugFein: 2, qualitaet: 0,
+        bearbeitungen: ['schruppen', 'schlichten', 'ausschneiden'],
+      });
+      const b = lies(gcode);
+      return { zeilen: gcode.split('\n').length, schnitte: b.schnitte, min: b.grenzen.min, max: b.grenzen.max, kopf: gcode.split('\n').slice(0, 12).join('\n') };
+    }, maschine);
+    console.log(`\n${maschine}: ${ergebnis.zeilen} Zeilen, ${ergebnis.schnitte} Schnittbewegungen`);
+    console.log(`  Bereich X ${ergebnis.min[0].toFixed(2)}..${ergebnis.max[0].toFixed(2)}  Y ${ergebnis.min[1].toFixed(2)}..${ergebnis.max[1].toFixed(2)}  Z ${ergebnis.min[2].toFixed(2)}..${ergebnis.max[2].toFixed(2)}`);
+    console.log(ergebnis.kopf.split('\n').map((z) => '  | ' + z).join('\n'));
+    const [x0, y0, z0] = ergebnis.min, [x1, y1, z1] = ergebnis.max;
+    const ok = ergebnis.schnitte > 100
+      && x0 > -5 && y0 > -5 && x1 < 51 && y1 < 51   // im Rohteil (+ Fräserradius), Nullpunkt vorne links
+      && z1 <= 0.5 && z0 >= -11.5;                  // Z0 = Oberkante
+    if (!ok) { console.log('  -> FEHLER: unplausible Fräsbahnen'); fehler++; }
+  }
+  await browser.close();
+} catch (e) {
+  console.error(e);
+  fehler++;
+} finally {
+  server.kill();
+}
+process.exit(fehler ? 1 : 0);

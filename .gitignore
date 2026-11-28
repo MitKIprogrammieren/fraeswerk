@@ -1,0 +1,8 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+# wird beim Bauen aus Kiri:Moto erzeugt
+public/lib/
+public/wasm/
+.kiri/
