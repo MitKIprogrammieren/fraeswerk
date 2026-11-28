@@ -17,7 +17,7 @@ try {
   const browser = await chromium.launch();
   const seite = await browser.newPage();
   seite.on('pageerror', (e) => console.log('Seitenfehler:', e.message));
-  seite.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GL Driver|Multiple instances/.test(m.text()) && console.log('Konsole:', m.text()));
+  seite.on('console', (m) => !/GL Driver|Multiple instances/.test(m.text()) && console.log('Konsole[' + m.type() + ']:', m.text().slice(0, 300)));
   seite.on('requestfailed', (r) => console.log('Anfrage fehlgeschlagen:', r.url()));
   seite.on('response', (r) => r.status() >= 400 && console.log('HTTP', r.status(), r.url()));
   await seite.goto(`http://localhost:${PORT}/`);
@@ -26,7 +26,7 @@ try {
   if (iso === !!process.env.OHNE_ISOLATION) { console.log('FEHLER: falscher Testmodus'); fehler++; }
 
   for (const maschine of ['carvera', 'air', 'z1']) {
-    const ergebnis = await seite.evaluate(async (maschine) => {
+    const ergebnis = await Promise.race([new Promise((_, nein) => setTimeout(() => nein(new Error('Zeitüberschreitung nach 4 Minuten')), 240000)), seite.evaluate(async (maschine) => {
       const { berechne } = await import('/src/cam.js');
       const { lies } = await import('/src/gcode.js');
       // Halbkugel-artige Kuppel 40 x 40 x 10 mm als Testmodell
@@ -52,13 +52,14 @@ try {
           ecken.push(...o1, ...u1, ...u2, ...o1, ...u2, ...o2);
         }
       }
+      let letzter = '';
       const gcode = await berechne(new Float32Array(ecken), { x: 46, y: 46, z: 11 }, {
         maschine, material: 'hartholz', werkzeugGrob: 1, werkzeugFein: 2, qualitaet: 0,
         bearbeitungen: ['schruppen', 'schlichten', 'ausschneiden'],
-      });
+      }, (a, t) => { const z = `${t} ${Math.round(a * 100)}%`; if (z !== letzter) { letzter = z; console.log('Fortschritt ' + z); } });
       const b = lies(gcode);
       return { zeilen: gcode.split('\n').length, schnitte: b.schnitte, min: b.grenzen.min, max: b.grenzen.max, kopf: gcode.split('\n').slice(0, 12).join('\n') };
-    }, maschine);
+    }, maschine)]);
     console.log(`\n${maschine}: ${ergebnis.zeilen} Zeilen, ${ergebnis.schnitte} Schnittbewegungen`);
     console.log(`  Bereich X ${ergebnis.min[0].toFixed(2)}..${ergebnis.max[0].toFixed(2)}  Y ${ergebnis.min[1].toFixed(2)}..${ergebnis.max[1].toFixed(2)}  Z ${ergebnis.min[2].toFixed(2)}..${ergebnis.max[2].toFixed(2)}`);
     
