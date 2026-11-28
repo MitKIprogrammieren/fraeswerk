@@ -3,14 +3,15 @@
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 
-const server = spawn('npx', ['vite', '--port', '1421', '--strictPort'], { stdio: 'ignore', shell: process.platform === 'win32', env: process.env });
+const PORT = process.env.OHNE_ISOLATION ? '1422' : '1421';
+const server = spawn('npx', ['vite', '--port', PORT, '--strictPort'], { stdio: 'ignore', shell: process.platform === 'win32', env: process.env });
 console.log(process.env.OHNE_ISOLATION ? 'Modus: ohne Isolation (wie http im Heimnetz)' : 'Modus: mit Isolation');
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 let fehler = 0;
 
 try {
   for (let i = 0; i < 60; i++) {
-    try { if ((await fetch('http://localhost:1421/')).ok) break; } catch {}
+    try { if ((await fetch(`http://localhost:${PORT}/`)).ok) break; } catch {}
     await warte(500);
   }
   const browser = await chromium.launch();
@@ -19,8 +20,10 @@ try {
   seite.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GL Driver|Multiple instances/.test(m.text()) && console.log('Konsole:', m.text()));
   seite.on('requestfailed', (r) => console.log('Anfrage fehlgeschlagen:', r.url()));
   seite.on('response', (r) => r.status() >= 400 && console.log('HTTP', r.status(), r.url()));
-  await seite.goto('http://localhost:1421/');
-  console.log('crossOriginIsolated:', await seite.evaluate(() => self.crossOriginIsolated));
+  await seite.goto(`http://localhost:${PORT}/`);
+  const iso = await seite.evaluate(() => self.crossOriginIsolated);
+  console.log('crossOriginIsolated:', iso);
+  if (iso === !!process.env.OHNE_ISOLATION) { console.log('FEHLER: falscher Testmodus'); fehler++; }
 
   for (const maschine of ['carvera', 'air', 'z1']) {
     const ergebnis = await seite.evaluate(async (maschine) => {
