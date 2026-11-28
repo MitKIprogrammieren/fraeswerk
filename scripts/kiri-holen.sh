@@ -20,6 +20,8 @@ git -C "$arbeit" checkout -q --force FETCH_HEAD
 cd "$arbeit"
 ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm install --no-audit --no-fund --ignore-scripts
 npm run webpack-ext
+# erzeugt u. a. src/pack/kiri-devs.js (Geräteliste), die der Kern beim Start lädt
+npm run webpack-src
 
 rm -rf "$wurzel/public/lib" "$wurzel/public/wasm"
 mkdir -p "$wurzel/public/lib" "$wurzel/public/wasm"
@@ -29,6 +31,6 @@ cp -rL src/wasm/. "$wurzel/public/wasm/"
 mkdir -p "$wurzel/public/lib/kiri/wasm"
 cp -rL src/wasm/. "$wurzel/public/lib/kiri/wasm/"
 cp license.md "$wurzel/public/lib/KIRI-LIZENZ.md"
-rm -rf "$wurzel/public/lib/dock" "$wurzel/public/lib/cli" "$wurzel/public/lib/pack"
+rm -rf "$wurzel/public/lib/dock" "$wurzel/public/lib/cli"
 
 echo "Kiri:Moto liegt jetzt in public/lib ($(du -sh "$wurzel/public/lib" | cut -f1))"
