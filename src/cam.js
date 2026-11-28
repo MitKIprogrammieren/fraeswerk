@@ -12,7 +12,7 @@ async function ladeKern() {
     kiri = await import(/* @vite-ignore */ pfad);
   } catch (e) {
     console.error(e);
-    throw new Error('Der CAM-Kern (Kiri:Moto) fehlt in diesem Build. Bitte scripts/kiri-holen.sh ausführen.');
+    throw new Error(`Der CAM-Kern (Kiri:Moto) ließ sich nicht laden: ${e?.message ?? e}`);
   }
   return kiri;
 }

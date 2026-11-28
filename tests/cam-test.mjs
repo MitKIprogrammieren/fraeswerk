@@ -15,6 +15,9 @@ try {
   const browser = await chromium.launch();
   const seite = await browser.newPage();
   seite.on('pageerror', (e) => console.log('Seitenfehler:', e.message));
+  seite.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log('Konsole:', m.text()));
+  seite.on('requestfailed', (r) => console.log('Anfrage fehlgeschlagen:', r.url()));
+  seite.on('response', (r) => r.status() >= 400 && console.log('HTTP', r.status(), r.url()));
   await seite.goto('http://localhost:1421/');
 
   for (const maschine of ['carvera', 'air', 'z1']) {
