@@ -27,7 +27,14 @@ jobs:
         run: |
           npm i --no-save playwright@1
           npx playwright install --with-deps chromium
-          node tests/cam-test.mjs
+          set +e
+          node tests/cam-test.mjs > cam-test.log 2>&1
+          code=$?
+          cat cam-test.log
+          # Ausgabe zusätzlich als Hinweis am Lauf anzeigen
+          text=$(tail -c 20000 cam-test.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::notice title=CAM-Test::${text}"
+          exit $code
       - uses: actions/upload-artifact@v4
         with:
           name: kiri
