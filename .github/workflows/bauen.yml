@@ -28,6 +28,10 @@ jobs:
         run: npm ci
       - name: Kiri:Moto holen
         run: bash scripts/kiri-holen.sh
+      - name: Seite und Server bauen
+        run: |
+          npm run build
+          cargo build -p fraeswerk-server
       - name: CAM-Test im Browser (Carvera, Carvera Air, Z1)
         run: |
           npm i --no-save playwright@1

@@ -511,6 +511,8 @@ $('abbrechen').addEventListener('click', () => { if (confirm('Auftrag wirklich a
 alle('[data-blick]').forEach((b) => b.addEventListener('click', () => ansicht.blick(b.dataset.blick, zustand.rohteil)));
 
 // ---------- Start ----------
+// Zugang für den automatischen Test (tests/cam-test.mjs)
+if (new URLSearchParams(location.search).has('test')) window.fraeswerkTest = { berechne, liesGcode };
 maschinenwahl();
 fuelleAuswahl();
 zeigeSchnittwerte();

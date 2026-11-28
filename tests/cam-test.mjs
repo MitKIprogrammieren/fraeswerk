@@ -3,8 +3,12 @@
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
 
+// Testet die gebaute Seite (dist) mit dem echten Fräswerk-Server.
 const PORT = process.env.OHNE_ISOLATION ? '1422' : '1421';
-const server = spawn('npx', ['vite', '--port', PORT, '--strictPort'], { stdio: 'ignore', shell: process.platform === 'win32', env: process.env });
+const server = spawn('target/debug/fraeswerk-server', [], {
+  stdio: 'ignore',
+  env: { ...process.env, PORT, FRAESWERK_SEITE: 'dist', ...(process.env.OHNE_ISOLATION ? { FRAESWERK_OHNE_ISOLATION: '1' } : {}) },
+});
 console.log(process.env.OHNE_ISOLATION ? 'Modus: ohne Isolation (wie http im Heimnetz)' : 'Modus: mit Isolation');
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 let fehler = 0;
@@ -20,15 +24,15 @@ try {
   seite.on('console', (m) => !/GL Driver|Multiple instances/.test(m.text()) && console.log('Konsole[' + m.type() + ']:', m.text().slice(0, 300)));
   seite.on('requestfailed', (r) => console.log('Anfrage fehlgeschlagen:', r.url()));
   seite.on('response', (r) => r.status() >= 400 && console.log('HTTP', r.status(), r.url()));
-  await seite.goto(`http://localhost:${PORT}/`);
+  await seite.goto(`http://localhost:${PORT}/?test`);
   const iso = await seite.evaluate(() => self.crossOriginIsolated);
   console.log('crossOriginIsolated:', iso);
   if (iso === !!process.env.OHNE_ISOLATION) { console.log('FEHLER: falscher Testmodus'); fehler++; }
 
   for (const maschine of ['carvera', 'air', 'z1']) {
     const ergebnis = await Promise.race([new Promise((_, nein) => setTimeout(() => nein(new Error('Zeitüberschreitung nach 4 Minuten')), 240000)), seite.evaluate(async (maschine) => {
-      const { berechne } = await import('/src/cam.js');
-      const { lies } = await import('/src/gcode.js');
+      for (let i = 0; i < 100 && !window.fraeswerkTest; i++) await new Promise((r) => setTimeout(r, 100));
+      const { berechne, liesGcode: lies } = window.fraeswerkTest;
       // Halbkugel-artige Kuppel 40 x 40 x 10 mm als Testmodell
       const ecken = [];
       const n = 24, r = 20, h = 10;

@@ -230,18 +230,20 @@ async fn main() {
         .with_state(werk);
 
     let dateien = ServeDir::new(&seite).fallback(ServeFile::new(format!("{seite}/index.html")));
-    // Der CAM-Kern braucht SharedArrayBuffer -> Seite muss "cross-origin isolated" sein
-    let app = Router::new()
-        .nest("/api", api)
-        .fallback_service(dateien)
-        .layer(SetResponseHeaderLayer::overriding(
-            HeaderName::from_static("cross-origin-opener-policy"),
-            HeaderValue::from_static("same-origin"),
-        ))
-        .layer(SetResponseHeaderLayer::overriding(
-            HeaderName::from_static("cross-origin-embedder-policy"),
-            HeaderValue::from_static("require-corp"),
-        ));
+    let mut app = Router::new().nest("/api", api).fallback_service(dateien);
+    // Der CAM-Kern nutzt SharedArrayBuffer, wenn die Seite "cross-origin isolated" ist
+    // (nur über HTTPS oder localhost). FRAESWERK_OHNE_ISOLATION=1 schaltet das ab (für Tests).
+    if std::env::var_os("FRAESWERK_OHNE_ISOLATION").is_none() {
+        app = app
+            .layer(SetResponseHeaderLayer::overriding(
+                HeaderName::from_static("cross-origin-opener-policy"),
+                HeaderValue::from_static("same-origin"),
+            ))
+            .layer(SetResponseHeaderLayer::overriding(
+                HeaderName::from_static("cross-origin-embedder-policy"),
+                HeaderValue::from_static("require-corp"),
+            ));
+    }
 
     let adresse = SocketAddr::from(([0, 0, 0, 0], port));
     let hoerer = tokio::net::TcpListener::bind(adresse).await.expect("Port belegt");
