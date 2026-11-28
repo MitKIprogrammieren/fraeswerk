@@ -32,6 +32,14 @@ jobs:
         run: |
           npm run build
           cargo build -p fraeswerk-server
+      - name: CAM-Kern als Download bereitstellen (zum Testen)
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tar czf kiri-kern.tgz -C public lib wasm
+          gh release view kiri-kern >/dev/null 2>&1 || gh release create kiri-kern --prerelease --title "CAM-Kern (nur zum Testen)" --notes "Gebauter Kiri:Moto-Kern für Tests."
+          gh release upload kiri-kern kiri-kern.tgz --clobber
       - name: CAM-Test im Browser (Carvera, Carvera Air, Z1)
         run: |
           npm i --no-save playwright@1
