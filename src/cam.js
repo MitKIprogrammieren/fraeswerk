@@ -7,7 +7,8 @@ let kiri = null;
 
 async function ladeKern() {
   if (kiri) return kiri;
-  const pfad = '/lib/kiri/run/engine.js';
+  // volle Adresse, damit Vite den Pfad nicht umschreibt
+  const pfad = `${location.origin}/lib/kiri/run/engine.js`;
   try {
     kiri = await import(/* @vite-ignore */ pfad);
   } catch (e) {
