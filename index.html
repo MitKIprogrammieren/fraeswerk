@@ -23,11 +23,12 @@
       <section class="tafel" data-tafel="1">
         <h2>Modell laden</h2>
         <label class="ablage" id="ablage">
-          <input type="file" id="datei" accept=".stl,.3mf,.obj" hidden />
+          <input type="file" id="datei" accept=".step,.stp,.iges,.igs,.stl,.3mf,.obj" hidden />
           <strong>Datei hierher ziehen</strong>
-          <span>oder klicken – STL, 3MF oder OBJ</span>
+          <span>oder klicken – STEP, STL, 3MF oder OBJ</span>
         </label>
         <div id="modellinfo" class="info versteckt"></div>
+        <div id="hinterschnitt" class="info versteckt"></div>
 
         <h3>Maschine</h3>
         <div class="wahl" id="maschinenwahl"></div>
@@ -70,6 +71,11 @@
 
         <label class="feld">Fräser zum Schruppen und Ausschneiden<select id="werkzeugGrob"></select></label>
         <label class="feld">Fräser zum Schlichten<select id="werkzeugFein"></select></label>
+        <details class="masse" id="fraesermasse">
+          <summary>Fräser-Maße für die Kollisionsprüfung</summary>
+          <div id="masseFelder"></div>
+          <p class="hinweis">Am eingespannten Fräser nachmessen: Schneidenlänge, wie weit der Fräser aus der Spannzange ragt, und der Durchmesser der Spannzangenmutter.</p>
+        </details>
 
         <label class="feld">Qualität
           <input type="range" id="qualitaet" min="0" max="2" step="1" value="1" />
@@ -81,6 +87,8 @@
           <button class="haupt" id="berechnen">Fräsbahnen berechnen</button>
           <div class="balken versteckt" id="rechenbalken"><i></i><span></span></div>
           <div id="ergebnis" class="info versteckt"></div>
+          <div id="arbeitsschritte" class="versteckt"></div>
+          <div id="kollisionen" class="info versteckt"></div>
           <div class="knopfreihe">
             <button id="simulieren" disabled>Simulieren</button>
             <button id="speichern" disabled>G-Code speichern</button>
@@ -169,10 +177,30 @@
         <button data-blick="vorne">Vorne</button>
         <button data-blick="schraeg">3D</button>
       </div>
+      <div class="ebenen versteckt" id="ebenenknoepfe">
+        <button data-ebene="material" class="aktiv">Material</button>
+        <button data-ebene="modell">Modell</button>
+        <button data-ebene="bahnen" class="aktiv">Bahnen</button>
+        <button data-ebene="schnitt">Schnitt</button>
+      </div>
       <div class="simleiste versteckt" id="simleiste">
-        <button id="simStart">▶</button>
-        <input type="range" id="simPos" min="0" max="1000" value="0" />
-        <span id="simZeit">0:00</span>
+        <div class="simknoepfe">
+          <button id="simAnfang" title="Zum Anfang">⏮</button>
+          <button id="simEbeneZurueck" title="Eine Ebene zurück">«</button>
+          <button id="simZurueck" title="Eine Bewegung zurück">‹</button>
+          <button id="simStart" class="rund" title="Abspielen">▶</button>
+          <button id="simVor" title="Eine Bewegung vor">›</button>
+          <button id="simEbeneVor" title="Eine Ebene vor">»</button>
+          <select id="simTempo" title="Geschwindigkeit">
+            <option value="60">in 1 Minute</option>
+            <option value="200">200-fach</option>
+            <option value="50">50-fach</option>
+            <option value="10">10-fach</option>
+            <option value="1">Echtzeit</option>
+          </select>
+        </div>
+        <input type="range" id="simPos" min="0" max="10000" value="0" step="1" />
+        <div class="siminfo"><span id="simText">–</span><span id="simZeit">0:00</span></div>
       </div>
       <div class="leer" id="leerhinweis">Lade ein Modell, um zu beginnen</div>
       <div class="protokoll versteckt" id="protokoll"></div>

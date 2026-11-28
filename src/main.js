@@ -4,6 +4,8 @@ import { MASCHINEN } from './maschinen.js';
 import { MATERIALIEN, QUALITAET, WERKZEUGE, schnittwerte, werkzeug } from './werkzeuge.js';
 import { berechne } from './cam.js';
 import { lies as liesGcode, dauerText, uhr } from './gcode.js';
+import { pruefe as pruefeHinterschnitt, LAGEN } from './hinterschnitt.js';
+import { neuesFeld, profil, fahre, ladeStand, KOLLISIONS_TEXT } from './abtrag.js';
 import { inApp, kannSteuern, kannUsb, modus, speicherDialog, steuerung } from './steuerung.js';
 
 const $ = (id) => document.getElementById(id);
@@ -117,6 +119,53 @@ function neuBerechneModell() {
   $('weiter1').disabled = false;
   aktualisiereSzene();
   verwirfBahnen();
+  zeigeHinterschnitt();
+}
+
+// Prüfen, ob Bereiche von oben unerreichbar sind, und die beste Lage suchen
+let hinterschnittZeit;
+function zeigeHinterschnitt() {
+  const box = $('hinterschnitt');
+  zustand.hinterschnitt = null;
+  ansicht.zeigeHinterschnitt(null);
+  clearTimeout(hinterschnittZeit);
+  box.className = 'info';
+  box.textContent = 'Prüfe, ob alles von oben erreichbar ist …';
+  hinterschnittZeit = setTimeout(() => {
+    const jetzt = pruefeHinterschnitt(zustand.modell.ecken, 0.5);
+    zustand.hinterschnitt = jetzt;
+    const grenze = 50; // ab 0,05 cm³
+    if (jetzt.volumen < grenze) {
+      box.className = 'info gut';
+      box.innerHTML = '<span class="titel">Von oben vollständig erreichbar</span>Keine Hinterschnitte in dieser Lage.';
+      return;
+    }
+    ansicht.zeigeHinterschnitt(jetzt, zustand.modell.groesse, zustand.rohteil);
+    const lagen = LAGEN.map((l) => ({ l, v: pruefeHinterschnitt(bereite(zustand.rohEcken, l.drehung, zustand.skalierung).ecken, 0.5).volumen }));
+    const beste = lagen.reduce((a, b) => (b.v < a.v ? b : a));
+    const cm3 = (v) => zahl(v / 1000, v < 1000 ? 2 : 1);
+    box.className = 'info warn';
+    let html = `<span class="titel">Hinterschnitt: ${cm3(jetzt.volumen)} cm³ von oben nicht erreichbar</span>` +
+      'Rot markiert. Eine 3-Achs-Fräse kommt dort nicht hin, diese Bereiche bleiben stehen.';
+    const schonBeste = beste.v >= jetzt.volumen * 0.95;
+    if (schonBeste && jetzt.anteil < 0.05) {
+      box.className = 'info';
+      html = `<span class="titel">Beste Lage – ${cm3(jetzt.volumen)} cm³ bleiben stehen</span>` +
+        'Kleine Bereiche (rot) sind auch so von oben nicht erreichbar und werden nicht gefräst.';
+    } else if (beste.v < jetzt.volumen * 0.5) {
+      html += `<br>Besser: <b>${beste.l.name}</b> – dann nur noch ${cm3(beste.v)} cm³.` +
+        `<br><button class="uebernehmen" id="lageUebernehmen">Diese Lage übernehmen</button>`;
+    } else {
+      html += '<br>Keine Lage löst das. Das Teil müsste gewendet oder geteilt werden.';
+    }
+    box.innerHTML = html;
+    $('lageUebernehmen')?.addEventListener('click', () => {
+      zustand.drehung = { ...beste.l.drehung };
+      zustand.rohteilVonHand = false;
+      neuBerechneModell();
+      ansicht.blick('schraeg', zustand.rohteil);
+    });
+  }, 30);
 }
 const aufrunden = (v) => Math.ceil(v * 2) / 2;
 
@@ -170,6 +219,7 @@ for (const id of ['rohX', 'rohY', 'rohZ']) {
     zustand.rohteil = { x: Number($('rohX').value), y: Number($('rohY').value), z: Number($('rohZ').value) };
     zustand.rohteilVonHand = true;
     aktualisiereSzene();
+    if (zustand.hinterschnitt?.zellen.length) ansicht.zeigeHinterschnitt(zustand.hinterschnitt, zustand.modell.groesse, zustand.rohteil);
     verwirfBahnen();
   });
 }
@@ -186,6 +236,33 @@ function fuelleAuswahl() {
   }
   $('werkzeugGrob').value = localStorage.getItem('werkzeugGrob') || 1;
   $('werkzeugFein').value = localStorage.getItem('werkzeugFein') || 2;
+}
+
+// Maße der Fräser für die Kollisionsprüfung (je Werkzeug gespeichert)
+function fraeserMasse(id) {
+  const w = werkzeug(id);
+  const alle = JSON.parse(localStorage.getItem('fraesermasse') || '{}');
+  return { schneide: w.schneide, ausspannung: Math.max(w.schneide + 8, 20), halter: 20, ...(alle[id] || {}) };
+}
+function zeigeMasse() {
+  const box = $('masseFelder');
+  const ids = [...new Set([Number($('werkzeugGrob').value), Number($('werkzeugFein').value)])];
+  box.innerHTML = '<div class="zeile"><span></span><span>Schneide</span><span>Ausspann.</span><span>Zange Ø</span></div>';
+  for (const id of ids) {
+    const m = fraeserMasse(id);
+    const z = document.createElement('div');
+    z.className = 'zeile';
+    z.innerHTML = `<span>T${id} · ${werkzeug(id).name}</span>` +
+      ['schneide', 'ausspannung', 'halter'].map((k) => `<input type="number" min="1" step="0.5" data-id="${id}" data-mass="${k}" value="${m[k]}" />`).join('');
+    box.appendChild(z);
+  }
+  box.querySelectorAll('input').forEach((i) => i.addEventListener('change', () => {
+    const alle = JSON.parse(localStorage.getItem('fraesermasse') || '{}');
+    const id = i.dataset.id;
+    alle[id] = { ...fraeserMasse(Number(id)), [i.dataset.mass]: Math.max(1, Number(i.value) || 1) };
+    localStorage.setItem('fraesermasse', JSON.stringify(alle));
+    if (zustand.bahn) starteKollisionspruefung();
+  }));
 }
 
 function einstellungen() {
@@ -210,11 +287,19 @@ function zeigeSchnittwerte() {
 }
 
 for (const el of ['material', 'werkzeugGrob', 'werkzeugFein', 'qualitaet']) {
-  $(el).addEventListener('change', () => { zeigeSchnittwerte(); verwirfBahnen(); });
+  $(el).addEventListener('change', () => { zeigeSchnittwerte(); zeigeMasse(); verwirfBahnen(); });
 }
 alle('#bearbeitungen input').forEach((i) => i.addEventListener('change', verwirfBahnen));
 
 function verwirfBahnen() {
+  stoppeSim();
+  sim.ergebnis = null;
+  sim.feld = null;
+  $('kollisionen').classList.add('versteckt');
+  $('arbeitsschritte').classList.add('versteckt');
+  ansicht.zeigeMaterial(null);
+  ansicht.markiere();
+  zeigeEbenen(false);
   if (!zustand.gcode) return;
   zustand.gcode = '';
   zustand.bahn = null;
@@ -229,6 +314,7 @@ function verwirfBahnen() {
 $('berechnen').addEventListener('click', async () => {
   const knopf = $('berechnen');
   const balken = $('rechenbalken');
+  verwirfBahnen();
   knopf.disabled = true;
   balken.classList.remove('versteckt');
   $('ergebnis').classList.add('versteckt');
@@ -242,7 +328,6 @@ $('berechnen').addEventListener('click', async () => {
     zustand.bahn = liesGcode(gcode);
     if (!zustand.bahn.schnitte) throw new Error('Es wurden keine Fräsbahnen erzeugt. Passt der Fräser in die Formen des Modells?');
     ansicht.zeigeBahnen(zustand.bahn);
-    ansicht.baueFraeser(werkzeug(einstellungen().werkzeugFein).d);
     const g = zustand.bahn.grenzen;
     const tiefe = -g.min[2];
     const e = $('ergebnis');
@@ -253,7 +338,16 @@ $('berechnen').addEventListener('click', async () => {
       e.className = 'info warn';
       e.innerHTML += '<br>Achtung: Die Bahnen gehen tiefer als das Rohteil. Opferplatte unterlegen!';
     }
+    if (zustand.hinterschnitt?.volumen >= 50) {
+      e.className = 'info warn';
+      e.innerHTML += `<br>Hinterschnitt: ${zahl(zustand.hinterschnitt.volumen / 1000, 2)} cm³ werden nicht gefräst (siehe Schritt 1).`;
+    }
+    zeigeArbeitsschritte();
     for (const id of ['simulieren', 'speichern', 'weiter2']) $(id).disabled = false;
+    sim.von = 0;
+    sim.bis = zustand.bahn.eilgang.length;
+    sim.pos = 0;
+    starteKollisionspruefung();
     pruefeStartknopf();
   } catch (err) {
     const e = $('ergebnis');
@@ -266,39 +360,289 @@ $('berechnen').addEventListener('click', async () => {
   }
 });
 
-// Simulation
-let simLaeuft = false, simT = 0, simLetzte = 0;
-$('simulieren').addEventListener('click', () => {
+// ---------- Arbeitsschritte ----------
+function sichtbareAbschnitte() {
+  return zustand.bahn?.abschnitte.filter((a) => a.sichtbar) ?? [];
+}
+
+function zeigeArbeitsschritte() {
+  const box = $('arbeitsschritte');
+  box.classList.remove('versteckt');
+  box.innerHTML = '<h3>Arbeitsschritte</h3><div class="schrittliste"></div>';
+  const liste = box.querySelector('.schrittliste');
+  const eintraege = [{ alle: true }, ...sichtbareAbschnitte()];
+  for (const ab of eintraege) {
+    const d = document.createElement('div');
+    d.className = 'eintrag';
+    if (ab.alle) {
+      d.innerHTML = `<b>Alle Schritte</b><span></span><button title="Alle simulieren">▶</button><small>${dauerText(zustand.bahn.dauer)}</small>`;
+      d.classList.toggle('aktiv', sim.abschnitt === null);
+    } else {
+      const w = werkzeug(ab.werkzeug);
+      const hoehen = new Set(ab.ebenen.map((e) => e.z.toFixed(2))).size;
+      const ebenen = hoehen > 1 ? ` · ${hoehen} Höhen` : '';
+      d.innerHTML = `<b>${ab.name}</b><button class="auge" title="Bahnen ein-/ausblenden">👁</button><button title="Nur diesen Schritt simulieren">▶</button>` +
+        `<small>T${ab.werkzeug} ${w.name} · ${dauerText(ab.dauer)}${ebenen}</small>`;
+      d.classList.toggle('aktiv', sim.abschnitt === ab.index);
+      const auge = d.querySelector('.auge');
+      auge.addEventListener('click', (e) => {
+        e.stopPropagation();
+        ab.ausgeblendet = !ab.ausgeblendet;
+        auge.classList.toggle('aus', ab.ausgeblendet);
+        ansicht.zeigeAbschnitt(ab.index, !ab.ausgeblendet);
+      });
+      auge.classList.toggle('aus', !!ab.ausgeblendet);
+    }
+    const waehle = (abspielen) => {
+      sim.abschnitt = ab.alle ? null : ab.index;
+      sim.von = ab.alle ? 0 : ab.von;
+      sim.bis = ab.alle ? zustand.bahn.eilgang.length : ab.bis;
+      zeigeArbeitsschritte();
+      oeffneSim();
+      setzePos(sim.von);
+      if (abspielen) starteSim();
+    };
+    d.addEventListener('click', () => waehle(false));
+    d.querySelectorAll('button')[ab.alle ? 0 : 1].addEventListener('click', (e) => { e.stopPropagation(); waehle(true); });
+    liste.appendChild(d);
+  }
+}
+
+// ---------- Kollisionsprüfung (im Hintergrund) ----------
+let pruefWorker = null;
+function werkzeugeJeAbschnitt() {
+  const aus = {};
+  for (const ab of zustand.bahn.abschnitte) {
+    if (!ab.werkzeug) continue;
+    const w = werkzeug(ab.werkzeug);
+    aus[ab.index] = { d: w.d, typ: w.typ, name: w.name, ...fraeserMasse(w.id) };
+  }
+  return aus;
+}
+
+function starteKollisionspruefung() {
+  if (!zustand.bahn) return;
+  pruefWorker?.terminate();
+  const box = $('kollisionen');
+  box.className = 'info';
+  box.textContent = 'Kollisionsprüfung läuft …';
+  const bahn = zustand.bahn;
+  const werkzeuge = werkzeugeJeAbschnitt();
+  pruefWorker = new Worker(new URL('./sim-worker.js', import.meta.url), { type: 'module' });
+  pruefWorker.onmessage = (e) => {
+    pruefWorker.terminate();
+    pruefWorker = null;
+    if (bahn !== zustand.bahn) return;
+    if (!e.data.ok) {
+      box.className = 'info fehler';
+      box.textContent = 'Kollisionsprüfung fehlgeschlagen: ' + e.data.fehler;
+      return;
+    }
+    const r = e.data.ergebnis;
+    sim.ergebnis = r;
+    sim.feld = neuesFeld(zustand.rohteil);
+    sim.feldPos = 0;
+    sim.profile = {};
+    for (const [ab, w] of Object.entries(werkzeuge)) sim.profile[ab] = profil(w, sim.feld.zelle);
+    ansicht.zeigeMaterial(sim.feld);
+    zeigeKollisionen(r);
+    if (!$('simleiste').classList.contains('versteckt')) setzePos(sim.pos);
+    pruefeStartknopf();
+  };
+  pruefWorker.postMessage({
+    bahn: { punkte: bahn.punkte, eilgang: bahn.eilgang, abschnittVon: bahn.abschnittVon },
+    rohteil: zustand.rohteil,
+    werkzeuge,
+  });
+}
+
+function zeigeKollisionen(r) {
+  const box = $('kollisionen');
+  const k = r.kollisionen;
+  if (!k.length) {
+    box.className = 'info gut';
+    box.innerHTML = '<span class="titel">Keine Kollisionen gefunden</span>Spannzange, Schneidenlänge und Eilgänge sind in Ordnung.';
+    return;
+  }
+  box.className = 'info fehler';
+  // je Art und Arbeitsschritt zusammenfassen: erste Stelle, Anzahl, größte Überschneidung
+  const gruppen = {};
+  for (const x of k) {
+    const g = (gruppen[`${x.art}|${x.abschnitt}`] ??= { art: x.art, abschnitt: x.abschnitt, erste: x, anzahl: 0, tiefe: 0, zMin: Infinity, zMax: -Infinity });
+    g.anzahl++;
+    g.tiefe = Math.max(g.tiefe, x.tiefe);
+    g.zMin = Math.min(g.zMin, x.z);
+    g.zMax = Math.max(g.zMax, x.z);
+  }
+  const liste = Object.values(gruppen);
+  let html = `<span class="titel">Kollisionen gefunden</span>`;
+  for (const g of liste) {
+    const ab = zustand.bahn.abschnitte[g.abschnitt];
+    const bereich = g.anzahl >= 400 ? `ab Z ${zahl(g.zMax, 1)} mm` : g.zMax - g.zMin > 0.5 ? `Z ${zahl(g.zMax, 1)} bis ${zahl(g.zMin, 1)} mm` : `Z ${zahl(g.zMin, 1)} mm`;
+    html += `<div style="margin-top:8px"><b>${KOLLISIONS_TEXT[g.art]}</b></div>` +
+      `<div>${ab?.name ?? ''}: ${g.anzahl >= 400 ? 'mindestens ' : ''}${g.anzahl}× · ${bereich} · bis ${zahl(g.tiefe, 1)} mm</div>` +
+      `<button class="kollision" data-seg="${g.erste.segment}" data-x="${g.erste.x}" data-y="${g.erste.y}" data-z="${g.erste.z}">Erste Stelle ansehen</button>`;
+  }
+  const gruppen_ = Object.fromEntries(liste.map((g) => [g.art, true]));
+  if (gruppen_.spannzange || gruppen_.schneide) html += '<p class="hinweis">Abhilfe: längeren Fräser nehmen, weiter ausspannen oder das Teil anders legen.</p>';
+  if (gruppen_.eilgang) html += '<p class="hinweis">Eilgänge durch Material entstehen oft, wenn vom Schruppen noch Rest stehen bleibt. Langsam fahren lassen oder Restmaterial verringern.</p>';
+  box.innerHTML = html;
+  box.querySelectorAll('.kollision').forEach((b) => b.addEventListener('click', () => {
+    oeffneSim();
+    sim.abschnitt = null; sim.von = 0; sim.bis = zustand.bahn.eilgang.length;
+    setzePos(Number(b.dataset.seg) + 0.99);
+    ansicht.markiere(Number(b.dataset.x), Number(b.dataset.y), Number(b.dataset.z));
+  }));
+}
+
+// ---------- Simulation ----------
+const sim = { pos: 0, von: 0, bis: 0, abschnitt: null, laeuft: false, ergebnis: null, feld: null, feldPos: 0, profile: null, letzte: 0 };
+
+function oeffneSim() {
   $('simleiste').classList.remove('versteckt');
-  simT = 0;
-  starteSim();
-});
+  zeigeEbenen(true);
+}
+
+function zeigeEbenen(an) {
+  $('ebenenknoepfe').classList.toggle('versteckt', !an);
+  const aktiv = (n) => document.querySelector(`[data-ebene="${n}"]`).classList.contains('aktiv');
+  const sim_ = an && !!zustand.bahn;
+  ansicht.zeige('material', sim_ && aktiv('material'));
+  ansicht.zeige('modell', !sim_ || aktiv('modell'));
+  ansicht.zeige('rohteil', !sim_ || !aktiv('material'));
+  ansicht.zeige('bahnen', !sim_ || aktiv('bahnen'));
+  ansicht.zeige('hinterschnitt', !sim_ || aktiv('modell'));
+  ansicht.setzeSchnitt(sim_ && aktiv('schnitt'), zustand.rohteil);
+  if (!an) ansicht.zeige('bahnen', true);
+}
+alle('[data-ebene]').forEach((b) => b.addEventListener('click', () => {
+  b.classList.toggle('aktiv');
+  zeigeEbenen(true);
+}));
+
+/** Position in Segmenten (mit Bruchteil) setzen und alles nachziehen */
+function setzePos(p) {
+  const bahn = zustand.bahn;
+  if (!bahn) return;
+  p = Math.max(sim.von, Math.min(sim.bis - 1e-6, p));
+  sim.pos = p;
+  const s = Math.floor(p), t = p - s;
+  const q = bahn.punkte, o = s * 3;
+  const x = q[o] + (q[o + 3] - q[o]) * t, y = q[o + 1] + (q[o + 4] - q[o + 1]) * t, z = q[o + 2] + (q[o + 5] - q[o + 2]) * t;
+  // Fräser passend zum Arbeitsschritt
+  const ab = bahn.abschnitte[bahn.abschnittVon[s]];
+  if (ab?.werkzeug && sim.fraeser !== ab.werkzeug) {
+    sim.fraeser = ab.werkzeug;
+    const w = werkzeug(ab.werkzeug);
+    ansicht.baueFraeser({ d: w.d, ...fraeserMasse(w.id) });
+  }
+  ansicht.setzeFraeser(x, y, z);
+  ansicht.setzeFortschritt(p);
+  // Material bis hierher abtragen (ab dem nächsten Zwischenstand)
+  if (sim.ergebnis && sim.feld) {
+    if (s < sim.feldPos) {
+      const stand = sim.ergebnis.stand.filter((st) => st.segment <= s).pop();
+      ladeStand(sim.feld, stand);
+      sim.feldPos = stand.segment;
+    }
+    if (s > sim.feldPos) {
+      const naechster = sim.ergebnis.stand.filter((st) => st.segment <= s).pop();
+      if (naechster && naechster.segment > sim.feldPos) { ladeStand(sim.feld, naechster); sim.feldPos = naechster.segment; }
+      fahre(sim.feld, bahn, sim.profile, sim.feldPos, s);
+      sim.feldPos = s;
+    }
+    ansicht.setzeMaterial(sim.feld.h);
+  }
+  // Anzeige
+  const zeit = bahn.zeiten[s] + (bahn.zeiten[s + 1] - bahn.zeiten[s]) * t;
+  const von = bahn.zeiten[sim.von], bis = bahn.zeiten[sim.bis];
+  $('simPos').value = Math.round(((zeit - von) / Math.max(bis - von, 1e-9)) * 10000);
+  $('simZeit').textContent = `${uhr(zeit - von)} / ${uhr(bis - von)}`;
+  let text = ab ? ab.name : '';
+  if (ab?.ebenen.length > 1) {
+    let n = 0;
+    while (n + 1 < ab.ebenen.length && ab.ebenen[n + 1].segment <= s) n++;
+    text += ` · Ebene ${n + 1} von ${ab.ebenen.length}`;
+  }
+  text += ` · Z ${zahl(z, 2)} mm` + (bahn.eilgang[s] ? ' · Eilgang' : '');
+  $('simText').textContent = text;
+}
+
+function segmentZuZeit(zeit) {
+  const z = zustand.bahn.zeiten;
+  let lo = sim.von, hi = sim.bis;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (z[m + 1] < zeit) lo = m + 1; else hi = m;
+  }
+  const s = Math.min(lo, sim.bis - 1);
+  const t0 = z[s], t1 = z[s + 1];
+  return s + (t1 > t0 ? Math.min(1, Math.max(0, (zeit - t0) / (t1 - t0))) : 1);
+}
+
 function starteSim() {
-  simLaeuft = true;
+  oeffneSim();
+  if (sim.pos >= sim.bis - 0.01) setzePos(sim.von);
+  sim.laeuft = true;
   $('simStart').textContent = '❚❚';
-  simLetzte = performance.now();
+  sim.letzte = performance.now();
   requestAnimationFrame(simSchritt);
+}
+function stoppeSim() {
+  sim.laeuft = false;
+  $('simStart').textContent = '▶';
 }
 function simSchritt(jetzt) {
-  if (!simLaeuft || !zustand.bahn) return;
-  // die ganze Bahn in etwa 40 Sekunden abspielen
-  simT = Math.min(1, simT + (jetzt - simLetzte) / 40000);
-  simLetzte = jetzt;
-  zeigeSim();
-  if (simT >= 1) { simLaeuft = false; $('simStart').textContent = '▶'; return; }
+  if (!sim.laeuft || !zustand.bahn) return;
+  const bahn = zustand.bahn;
+  const dauer = bahn.zeiten[sim.bis] - bahn.zeiten[sim.von];
+  const tempo = Number($('simTempo').value);
+  // "in 1 Minute": Faktor so wählen, dass der Abschnitt 60 s dauert
+  const faktor = tempo === 60 ? Math.max(1, dauer / 60) : tempo;
+  const s = Math.floor(sim.pos);
+  const zeit = bahn.zeiten[s] + (bahn.zeiten[s + 1] - bahn.zeiten[s]) * (sim.pos - s);
+  const neu = zeit + ((jetzt - sim.letzte) / 1000) * faktor;
+  sim.letzte = jetzt;
+  setzePos(segmentZuZeit(neu));
+  if (sim.pos >= sim.bis - 0.001) { stoppeSim(); return; }
   requestAnimationFrame(simSchritt);
 }
-function zeigeSim() {
-  const sek = ansicht.simuliere(simT);
-  $('simPos').value = Math.round(simT * 1000);
-  $('simZeit').textContent = `${uhr(sek)} / ${uhr(zustand.bahn.dauer)}`;
+
+function ebeneSpringen(richtung) {
+  const bahn = zustand.bahn;
+  const s = Math.floor(sim.pos);
+  const ab = bahn.abschnitte[bahn.abschnittVon[s]];
+  const ebenen = (sim.abschnitt === null ? bahn.abschnitte.filter((a) => a.sichtbar).flatMap((a) => a.ebenen) : ab.ebenen).map((e) => e.segment);
+  let ziel;
+  if (ebenen.length > 1) {
+    ziel = richtung > 0 ? ebenen.find((e) => e > s) : [...ebenen].reverse().find((e) => e < s - 1);
+  }
+  if (ziel === undefined) ziel = s + richtung * Math.max(1, Math.round((sim.bis - sim.von) / 100));
+  setzePos(ziel);
 }
-$('simStart').addEventListener('click', () => {
-  if (simLaeuft) { simLaeuft = false; $('simStart').textContent = '▶'; return; }
-  if (simT >= 1) simT = 0;
+
+$('simulieren').addEventListener('click', () => {
+  if (!sim.bis) { sim.von = 0; sim.bis = zustand.bahn.eilgang.length; }
   starteSim();
 });
-$('simPos').addEventListener('input', (e) => { simLaeuft = false; $('simStart').textContent = '▶'; simT = e.target.value / 1000; zeigeSim(); });
+$('simStart').addEventListener('click', () => (sim.laeuft ? stoppeSim() : starteSim()));
+$('simAnfang').addEventListener('click', () => { stoppeSim(); setzePos(sim.von); });
+$('simZurueck').addEventListener('click', () => { stoppeSim(); setzePos(Math.ceil(sim.pos) - 1); });
+$('simVor').addEventListener('click', () => { stoppeSim(); setzePos(Math.floor(sim.pos) + 1); });
+$('simEbeneZurueck').addEventListener('click', () => { stoppeSim(); ebeneSpringen(-1); });
+$('simEbeneVor').addEventListener('click', () => { stoppeSim(); ebeneSpringen(1); });
+$('simPos').addEventListener('input', (e) => {
+  stoppeSim();
+  const bahn = zustand.bahn;
+  const von = bahn.zeiten[sim.von], bis = bahn.zeiten[sim.bis];
+  setzePos(segmentZuZeit(von + (bis - von) * (e.target.value / 10000)));
+});
+document.addEventListener('keydown', (e) => {
+  if ($('simleiste').classList.contains('versteckt') || ['INPUT', 'SELECT'].includes(e.target.tagName)) return;
+  if (e.key === ' ') { e.preventDefault(); sim.laeuft ? stoppeSim() : starteSim(); }
+  if (e.key === 'ArrowRight') { stoppeSim(); e.shiftKey ? ebeneSpringen(1) : setzePos(Math.floor(sim.pos) + 1); }
+  if (e.key === 'ArrowLeft') { stoppeSim(); e.shiftKey ? ebeneSpringen(-1) : setzePos(Math.ceil(sim.pos) - 1); }
+});
 
 $('speichern').addEventListener('click', async () => {
   const name = `${zustand.dateiname || 'fraeswerk'}.nc`;
@@ -487,6 +831,8 @@ $('nullXY').addEventListener('click', () => sende('G10L20P0X0Y0'));
 $('nullZ').addEventListener('click', () => sende('G10L20P0Z0'));
 
 $('starten').addEventListener('click', async () => {
+  const k = sim.ergebnis?.kollisionen.length ?? 0;
+  if (k && !confirm(`ACHTUNG: Die Kollisionsprüfung hat ${k} ${k === 1 ? 'Kollision' : 'Kollisionen'} gefunden. Dabei kann der Fräser brechen oder die Maschine Schaden nehmen.\n\nTrotzdem starten?`)) return;
   if (!confirm('Ist der Nullpunkt gesetzt, das Rohteil fest eingespannt und der richtige Fräser eingesetzt?\n\nDann jetzt hochladen und starten.')) return;
   zustand.laedtHoch = true;
   pruefeStartknopf();
@@ -512,10 +858,11 @@ alle('[data-blick]').forEach((b) => b.addEventListener('click', () => ansicht.bl
 
 // ---------- Start ----------
 // Zugang für den automatischen Test (tests/cam-test.mjs)
-if (new URLSearchParams(location.search).has('test')) window.fraeswerkTest = { berechne, liesGcode };
+if (new URLSearchParams(location.search).has('test')) window.fraeswerkTest = { berechne, liesGcode, oeffne, zustand, sim };
 maschinenwahl();
 fuelleAuswahl();
 zeigeSchnittwerte();
+zeigeMasse();
 aktualisiereSzene();
 ansicht.blick('schraeg', { x: 120, y: 90, z: 20 });
 if (!kannSteuern) protokoll('Hinweis: Ohne Fräswerk-Server gehen nur Schritt 1 und 2. Die Maschine steuert die Windows-App oder die Web-Version auf dem NUC.');

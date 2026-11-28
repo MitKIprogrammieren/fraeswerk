@@ -3,15 +3,44 @@
 
 const EILGANG = 3000; // mm/min, für die Zeitschätzung
 
+const OP_NAMEN = {
+  level: 'Oberfläche planen',
+  rough: 'Schruppen',
+  contour: 'Schlichten',
+  outline: 'Ausschneiden',
+  area: 'Fläche',
+  pocket: 'Tasche',
+  drill: 'Bohren',
+  trace: 'Kontur',
+};
+
 export function lies(gcode) {
   const punkte = [0, 0, 5];
   const eilgang = [];
   const zeiten = [0];
-  let x = 0, y = 0, z = 5, f = 1000, modus = 0, zeit = 0;
+  const abschnittVon = []; // Abschnitt je Segment
+  const abschnitte = [];
+  let x = 0, y = 0, z = 5, f = 1000, modus = 0, zeit = 0, werkzeug = 0;
   const grenzen = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
   let schnitte = 0;
+  let aktuell = -1;
+
+  const neuerAbschnitt = (art) => {
+    abschnitte.push({
+      art,
+      name: OP_NAMEN[art] ?? art,
+      werkzeug,
+      von: eilgang.length,
+      bis: eilgang.length,
+      dauer: 0,
+      ebenen: [],
+    });
+    aktuell = abschnitte.length - 1;
+  };
 
   for (const roh of gcode.split(/\r?\n/)) {
+    const start = roh.match(/;\s*starting (\w+) op/i);
+    if (start) { neuerAbschnitt(start[1].toLowerCase()); continue; }
     const zeile = roh.replace(/;.*$/, '').replace(/\(.*?\)/g, '').trim().toUpperCase();
     if (!zeile) continue;
     const woerter = zeile.match(/[A-Z][-+]?[0-9]*\.?[0-9]+/g);
@@ -25,17 +54,32 @@ export function lies(gcode) {
       else if (b === 'Y') { ny = v; bewegung = true; }
       else if (b === 'Z') { nz = v; bewegung = true; }
       else if (b === 'F') f = v;
+      else if (b === 'T') {
+        werkzeug = v;
+        if (aktuell >= 0 && abschnitte[aktuell].von === eilgang.length) abschnitte[aktuell].werkzeug = v;
+      }
     }
     if (!bewegung) continue;
     const strecke = Math.hypot(nx - x, ny - y, nz - z);
     if (strecke === 0) continue;
+    if (aktuell < 0) neuerAbschnitt('start');
     const schnell = modus === 0;
-    zeit += (strecke / (schnell ? EILGANG : Math.max(f, 1))) * 60;
+    const dauer = (strecke / (schnell ? EILGANG : Math.max(f, 1))) * 60;
+    zeit += dauer;
     punkte.push(nx, ny, nz);
     eilgang.push(schnell ? 1 : 0);
     zeiten.push(zeit);
+    abschnittVon.push(aktuell);
+    const ab = abschnitte[aktuell];
+    ab.bis = eilgang.length;
+    ab.dauer += dauer;
     if (!schnell) {
       schnitte++;
+      // neue Ebene, wenn auf einer anderen Höhe waagerecht geschnitten wird
+      if (Math.abs(nz - z) < 1e-6) {
+        const letzte = ab.ebenen[ab.ebenen.length - 1];
+        if (!letzte || Math.abs(letzte.z - nz) > 1e-3) ab.ebenen.push({ z: nz, segment: eilgang.length - 1 });
+      }
       for (let i = 0; i < 3; i++) {
         const v = [nx, ny, nz][i];
         grenzen.min[i] = Math.min(grenzen.min[i], v);
@@ -45,10 +89,15 @@ export function lies(gcode) {
     x = nx; y = ny; z = nz;
   }
 
+  // Abschnitte ohne Bewegung weglassen
+  const sichtbar = abschnitte.filter((a) => a.bis > a.von && a.art !== 'start');
+
   return {
     punkte: new Float32Array(punkte),
     eilgang: new Uint8Array(eilgang),
     zeiten: new Float32Array(zeiten),
+    abschnittVon: Int16Array.from(abschnittVon),
+    abschnitte: abschnitte.map((a, i) => ({ ...a, index: i, sichtbar: sichtbar.includes(a) })),
     dauer: zeit,
     schnitte,
     grenzen,

@@ -15,8 +15,10 @@ export async function ladeDatei(datei) {
     objekt = new ThreeMFLoader().parse(puffer);
   } else if (endung === 'obj') {
     objekt = new OBJLoader().parse(new TextDecoder().decode(puffer));
+  } else if (['step', 'stp', 'iges', 'igs'].includes(endung)) {
+    return ladeCad(puffer, endung);
   } else {
-    throw new Error('Dieses Dateiformat kenne ich nicht. Bitte STL, 3MF oder OBJ nehmen.');
+    throw new Error('Dieses Dateiformat kenne ich nicht. Bitte STEP, STL, 3MF oder OBJ nehmen.');
   }
   objekt.updateMatrixWorld(true);
 
@@ -32,6 +34,34 @@ export async function ladeDatei(datei) {
   const ecken = new Float32Array(anzahl);
   let o = 0;
   for (const t of teile) { ecken.set(t, o); o += t.length; }
+  return ecken;
+}
+
+let occt = null;
+
+/** STEP/IGES über OpenCascade (occt-import-js, LGPL) in Dreiecke umwandeln – wird erst bei Bedarf geladen */
+async function ladeCad(puffer, endung) {
+  if (!occt) {
+    const [{ default: start }, { default: wasmAdresse }] = await Promise.all([
+      import('occt-import-js'),
+      import('occt-import-js/dist/occt-import-js.wasm?url'),
+    ]);
+    occt = await start({ locateFile: () => wasmAdresse });
+  }
+  const daten = new Uint8Array(puffer);
+  const fein = { linearUnit: 'millimeter', linearDeflectionType: 'bounding_box_ratio', linearDeflection: 0.0005, angularDeflection: 0.2 };
+  const r = endung.startsWith('i') ? occt.ReadIgesFile(daten, fein) : occt.ReadStepFile(daten, fein);
+  if (!r?.success || !r.meshes?.length) throw new Error('Die CAD-Datei ließ sich nicht lesen.');
+  let anzahl = 0;
+  for (const m of r.meshes) anzahl += m.index.array.length * 3;
+  const ecken = new Float32Array(anzahl);
+  let o = 0;
+  for (const m of r.meshes) {
+    const p = m.attributes.position.array;
+    for (const i of m.index.array) {
+      ecken[o++] = p[i * 3]; ecken[o++] = p[i * 3 + 1]; ecken[o++] = p[i * 3 + 2];
+    }
+  }
   return ecken;
 }
 
